@@ -1,1 +1,1 @@
-{"type":"module","private":true,"scripts":{"test":"node --test test.js"}}
+{"type":"module","private":true,"scripts":{"test":"node --test test.js duo.test.js","online":"node duo-check.mjs"},"dependencies":{"mqtt":"5.18.1"}}
