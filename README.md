@@ -21,10 +21,18 @@ Tests enumerate possible server assignments, verify filter targets and evaluate 
 
 [Play together](https://navycoder70.github.io/arcade/duo/?lang=en) · [İki kişilik oyunlar](https://navycoder70.github.io/arcade/duo/?lang=tr)
 
-Pick Orbit, Twins or Island Hop. Create a room and privately send the link or code to one friend. The guest joins with one click after opening the link. Keep the host tab open. After a win, the host can change games. Both players must agree to a rematch.
+Pick Orbit, Twins, Island Hop or [Chess](https://navycoder70.github.io/arcade/duo/?lang=en&game=chess). Use **Play on one device** to pass the device between turns without a relay. For separate devices, choose a game. Create a room and privately send the link or code to one friend. The guest joins with one click after opening the link. Keep the host tab open. After a win, the host can change games. Both players must agree to a rematch.
 
 The host owns the game state. Turns are checked against a revision and snapshots omit face-down cards for the guest. Reconnect within the same tab uses sessionStorage. A room contains two seats and is not a persistent account. Anyone with the invite can access the room before it fills. This casual demo assumes trusted players and is not cheat-proof.
 
-Game packets travel over MQTT with TLS through public EMQX or HiveMQ test brokers. Web Crypto encrypts the game payload using a key derived from the random invite. Brokers see connection metadata and topic traffic. Never enter a personal password. No guaranteed availability. If a network blocks the connection, create a new room with the alternate server option and send the new code.
+Game packets travel over MQTT with TLS through public EMQX or HiveMQ test brokers. Web Crypto encrypts the game payload using a key derived from the random invite. Brokers see connection metadata and topic traffic. Never enter a personal password. No guaranteed availability. After six seconds without peer messages the browser also tries the other relay with the same invitation. Both players can paste either a complete invite or the short code. A blocked network may prevent both connections.
 
 Run npm ci and npm test with Node 22. For a real relay test install playwright-core and Chrome, then run npm run online. Set ALT=1 to test the alternate broker or DUO_URL to test a published page. The browser client is vendored from the locked mqtt package with its license. Copy dist/mqtt.min.js and LICENSE.md from node_modules/mqtt to web/duo/ when upgrading, retaining the mqtt-LICENSE.md name.
+
+### Chess and Twins
+
+- Select a piece and a marked destination. A ring marks captures. Both players may flip the board and download PGN. White alternates each round. A takeback or agreed draw requires both players online. A move cancels any open offer.
+- The engine handles castling, en passant, underpromotion, checkmate, stalemate and insufficient material. The casual rules automatically draw after threefold repetition or fifty moves without a pawn move or capture. No clock is used. Moves are replayed from the starting position on reconnect.
+- The browser uses the vendored ESM distribution of chess.js 1.4.0 with its BSD license in web/duo/chess-LICENSE.txt. Only the source map footer is removed.
+- Twins uses the same visibility rules for both boards. A mismatched pair stays up until the second client has received the reveal, then flips back after 1.55 seconds. The host stores the full deck in tab state, so trusted friends should play together.
+- Browser regression tests use two isolated contexts. Run `DUO_TEST_BUS=1 node duo-check.mjs` with playwright-core and Chrome for an offline run. Omit the variable for real relay testing.

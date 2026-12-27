@@ -9,7 +9,7 @@ const server = process.env.DUO_URL
   ? null
   : createServer((req, res) => {
       const file = new URL(req.url, base).pathname;
-      if (!/^\/duo\/(?:[a-z.]+)?$/.test(file)) {
+      if (!/^\/duo\/(?:[a-z.-]+)?$/.test(file)) {
         res.writeHead(404);
         res.end();
         return;
@@ -31,12 +31,50 @@ const server = process.env.DUO_URL
         res.end();
       }
     }).listen(port, "127.0.0.1");
-const browser = await chromium.launch({ channel: "chrome" });
+const browser = await chromium.launch({
+  channel: process.env.BROWSER || "chrome",
+});
 const sessions = [];
 async function page(width) {
   const c = await browser.newContext({ viewport: { width, height: 930 } });
   sessions.push(c);
   const p = await c.newPage();
+  // Offline CI uses an in-process topic bus across isolated browser contexts.
+  if (process.env.DUO_TEST_BUS) {
+    await p.exposeFunction("testPublish", async (topic, bytes) => {
+      const pages = sessions.flatMap((context) => context.pages());
+      await Promise.all(
+        pages.map((peer) =>
+          peer
+            .evaluate(
+              ([topic, bytes]) => window.testReceive?.(topic, bytes),
+              [topic, bytes],
+            )
+            .catch(() => {}),
+        ),
+      );
+    });
+    await p.route("**/mqtt.min.js", (route) =>
+      route.fulfill({
+        contentType: "text/javascript",
+        body: `
+      window.mqtt={connect(url){
+       const events={}
+       setTimeout(()=>events.connect(),10)
+       return {
+        on(name,fn){events[name]=fn},
+        subscribe(topic,opts,done){
+          window.testReceive=(key,data)=>{if(topic===key)events.message(topic,new Uint8Array(data),{})}
+          done(null,[{qos:0}])
+        },
+        publish(topic,data){window.testPublish(topic,Array.from(data))},
+        end(){window.testReceive=null}
+       }
+      }}`,
+      }),
+    );
+  }
+
   p.setDefaultTimeout(18000);
   p.on("pageerror", (e) => console.log("ERROR", e.message));
   p.on("console", (m) => {
@@ -101,11 +139,87 @@ try {
   await act(host, "again");
   await act(guest, "again");
   await guest.waitForSelector(".pairs");
+  const hidden = async (p) =>
+    (await p.locator(".pairs button").allTextContents()).filter(
+      (x) => x === "?",
+    ).length;
+  assert.equal(await hidden(host), 16);
+  assert.equal(await hidden(guest), 16);
   await cell(guest, 0);
   await host.waitForFunction(
     () => document.querySelector(".pairs button")?.textContent !== "?",
   );
-  console.log("Rematch and pair reveal OK");
+  assert.equal(await hidden(host), 15);
+  const deck = await host.evaluate(
+    () => JSON.parse(sessionStorage.getItem("mo-duet-v1")).room.state.deck,
+  );
+  await cell(
+    guest,
+    deck.findIndex((n) => n !== deck[0]),
+  );
+  await host.waitForFunction(
+    () => document.querySelectorAll(".pairs button:enabled").length === 16,
+  );
+  assert.equal(await hidden(host), 16);
+  await guest.waitForFunction(() =>
+    [...document.querySelectorAll(".pairs button")].every(
+      (x) => x.textContent === "?",
+    ),
+  );
+  await cell(host, 0);
+  await cell(host, deck.lastIndexOf(deck[0]));
+  await guest.waitForSelector(".pairs .p1");
+  assert.equal(await hidden(guest), 14);
+  assert.equal(await hidden(host), 14);
+  await host.reload();
+  await host.waitForSelector(".online");
+  assert.equal(await hidden(host), 14);
+  console.log("Twins: both boards hidden, mismatch, match, reload OK");
+  await host.goto(base + "?game=chess");
+  if (process.env.ALT) await host.check("#backup");
+  await act(host, "host");
+  const chessCode = (await host.textContent("code")).replaceAll("-", "");
+  await guest.goto(base + "?lang=en");
+  await guest.fill("#key", base + "#join=" + chessCode);
+  await guest.click("form button");
+  await guest.waitForSelector(".online");
+  const play = async (p, from, to) => {
+    await p.click("[data-sq=" + from + "]:enabled");
+    await p.click("[data-sq=" + to + "].legal, [data-sq=" + to + "].capture");
+  };
+  assert.equal(
+    await guest.locator("[data-sq]").first().getAttribute("data-sq"),
+    "h1",
+  );
+  await play(host, "e2", "e4");
+  await guest.waitForSelector("[data-sq=e4] .w");
+  await act(guest, "undo");
+  await act(host, "accept");
+  await guest.waitForSelector("[data-sq=e2] .w");
+  await play(host, "f2", "f3");
+  await play(guest, "e7", "e5");
+  await guest.reload();
+  await guest.waitForSelector(".online");
+  await play(host, "g2", "g4");
+  await play(guest, "d8", "h4");
+  await host.waitForSelector(".again");
+  await guest.waitForSelector(".again");
+  assert.match(await guest.innerText("#turn"), /won/);
+  assert.match(await host.innerText(".history"), /Qh4#/);
+  for (const p of [host, guest])
+    assert(
+      await p.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+  await act(host, "again");
+  await act(guest, "again");
+  await guest.waitForSelector("[data-sq=e2]:enabled");
+  assert.equal(
+    await guest.locator("[data-sq]").first().getAttribute("data-sq"),
+    "a8",
+  );
+  console.log("Chess: invite, takeback, reload, checkmate, swapped seats OK");
   await guest.goto("about:blank");
   await host.goto("about:blank");
   await host.goto(base);
@@ -122,6 +236,33 @@ try {
   await cell(guest, 23);
   await host.waitForSelector('[data-cell="23"].p2');
   console.log("Island and invite OK");
+  guest.once("dialog", (d) => d.accept());
+  await act(guest, "leave");
+  await host.waitForFunction(() =>
+    document.querySelector(".connection")?.textContent.includes("ayrıldı"),
+  );
+  await host.goto(base + "?game=chess&lang=tr");
+  await act(host, "local");
+  for (const mv of [
+    "a2a4",
+    "h7h5",
+    "a4a5",
+    "h5h4",
+    "a5a6",
+    "h4h3",
+    "a6b7",
+    "h3g2",
+    "b7a8",
+  ])
+    await play(host, mv.slice(0, 2), mv.slice(2));
+  await host.click("[data-promote=n]");
+  assert.match(await host.innerText(".history"), /=N/);
+  await act(host, "takeback");
+  assert(await host.isVisible("[data-sq=b7] .w"));
+  const file = host.waitForEvent("download");
+  await act(host, "pgn");
+  assert.equal((await file).suggestedFilename(), "duet-1.pgn");
+  console.log("Leave notification, offline chess, promotion and PGN OK");
 } finally {
   for (const c of sessions)
     for (const p of c.pages())

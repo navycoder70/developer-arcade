@@ -76,3 +76,59 @@ test("islands enforce adjacency, block visited cells and end", () => {
   assert(s.winner);
   assert(!s.grid.some((_, k) => allowed(s, k)));
 });
+
+import { engine } from "./web/duo/board.js";
+function play(moves) {
+  const s = start("chess");
+  for (const mv of moves.split(" ")) assert(move(s, s.turn, mv), mv);
+  return s;
+}
+test("chess rejects illegal moves, checkmate ends play and black wins", () => {
+  const s = start("chess");
+  for (const x of [0, null, "e2e5", "e2e4q", "a1a8", "e7e5"])
+    assert.equal(move(s, 1, x), false);
+  assert.equal(move(s, 2, "e2e4"), false);
+  const mate = play("f2f3 e7e5 g2g4 d8h4");
+  assert.equal(mate.reason, "mate");
+  assert.equal(mate.winner, 2);
+  assert(!move(mate, 1, "a2a3"));
+});
+test("castling, en passant, promotion and repetition survive replay", () => {
+  const castle = play("e2e4 e7e5 g1f3 b8c6 f1e2 g8f6 e1g1");
+  assert.equal(engine(castle).get("f1").type, "r");
+  const ep = play("e2e4 a7a6 e4e5 d7d5 e5d6");
+  assert.equal(engine(ep).get("d5"), undefined);
+  const promo = play("a2a4 h7h5 a4a5 h5h4 a5a6 h4h3 a6b7 h3g2");
+  assert(!move(promo, 1, "b7a8"));
+  assert(move(promo, 1, "b7a8n"));
+  assert.equal(engine(promo).get("a8").type, "n");
+  assert.equal(engine(castle).get("g1").type, "k");
+  const draw = play("g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8");
+  assert.equal(draw.reason, "repeat");
+  assert.equal(draw.winner, 3);
+});
+test("both players must approve a takeback or draw, colors alternate", () => {
+  const r = lobby("chess", "a");
+  const send = (id, type, i) => apply(r, id, { type, i, rev: r.rev });
+  assert(send("b", "join"));
+  assert(send("a", "move", "e2e4"));
+  assert(send("a", "undo"));
+  assert(!send("a", "accept"));
+  assert(send("b", "accept"));
+  assert.equal(r.state.moves.length, 0);
+  assert(send("b", "draw"));
+  assert(send("a", "decline"));
+  assert(send("a", "draw"));
+  assert(send("b", "accept"));
+  assert.equal(r.state.winner, 3);
+  assert(send("a", "again"));
+  assert(send("b", "again"));
+  assert.equal(r.state.white, 2);
+  assert(send("b", "move", "d2d4"));
+  assert(send("a", "resign"));
+  assert.deepEqual(r.wins, [0, 1]);
+});
+test("invite link can be pasted instead of a bare code", () => {
+  const c = token();
+  assert.equal(normalize("https://example.org/?lang=tr#join=" + c), c);
+});
