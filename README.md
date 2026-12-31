@@ -36,3 +36,9 @@ Run npm ci and npm test with Node 22. For a real relay test install playwright-c
 - The browser uses the vendored ESM distribution of chess.js 1.4.0 with its BSD license in web/duo/chess-LICENSE.txt. Only the source map footer is removed.
 - Twins uses the same visibility rules for both boards. A mismatched pair stays up until the second client has received the reveal, then flips back after 1.55 seconds. The host stores the full deck in tab state, so trusted friends should play together.
 - Browser regression tests use two isolated contexts. Run `DUO_TEST_BUS=1 node duo-check.mjs` with playwright-core and Chrome for an offline run. Omit the variable for real relay testing.
+
+## 3D chess
+
+[Play against the computer](https://navycoder70.github.io/arcade/duo/?game=chess&lang=en). Choose either color. The computer runs locally in a module worker. Beginner sometimes misses captures. Intermediate searches up to two plies. Advanced uses iterative deepening up to five plies with a 1.35 second search budget and limited extra capture search. Levels have no measured Elo. The AI uses chess.js 1.4 internal move operations on a disposable board. Run the tactical tests when upgrading. All returned moves are validated by the main game.
+
+The 3D board uses original procedural geometry and Three.js 0.180.0 (MIT, web/duo/three-LICENSE.txt). Copy three.module.min.js and three.core.min.js together from the same release. A flat SVG board is available without WebGL2. Render on demand. Capture and mate shake can be disabled and respect reduced motion. Run node chess-check.mjs with playwright-core and Chrome installed, or set BROWSER=msedge. Set REQUIRE_VOLUME=1 to require WebGL2.

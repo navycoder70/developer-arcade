@@ -132,3 +132,29 @@ test("invite link can be pasted instead of a bare code", () => {
   const c = token();
   assert.equal(normalize("https://example.org/?lang=tr#join=" + c), c);
 });
+
+import { chooseMove } from "./web/duo/computer.js";
+import { Chess } from "./web/duo/chess.js";
+test("AI levels return legal moves without altering the position",()=>{
+ const history=["e2e4","e7e5","g1f3"];
+ const board=new Chess();
+ for(const m of history)board.move(m);
+ for(const level of ["easy","medium","hard"]){
+   const move=chooseMove(history,level,{budget:120});
+   assert(board.moves({verbose:true}).some(m=>m.lan===move));
+ }
+ assert.deepEqual(history,["e2e4","e7e5","g1f3"]);
+});
+test("search finds mate and handles terminal positions",()=>{
+ const trap=["f2f3","e7e5","g2g4"];
+ for(const level of ["medium","hard"]){
+   assert.equal(chooseMove(trap,level),"d8h4");
+   assert.equal(chooseMove([...trap,"d8h4"],level),null);
+ }
+ assert.equal(chooseMove([],"hard",{fen:"7k/5Q2/6K1/8/8/8/8/8 b - - 0 1"}),null);
+});
+test("promotion and a repeated position",()=>{
+ assert.equal(chooseMove([],"medium",{fen:"7k/P7/8/8/8/8/8/7K w - - 0 1"}),"a7a8q");
+ const loop=["g1f3","g8f6","f3g1","f6g8"];
+ assert.equal(chooseMove([...loop,...loop],"hard"),null);
+});

@@ -196,10 +196,10 @@ try {
     "h1",
   );
   await play(host, "e2", "e4");
-  await guest.waitForSelector("[data-sq=e4] .w");
+  await guest.waitForSelector("[data-sq=e4]:has(.w[data-kind=p])");
   await act(guest, "undo");
   await act(host, "accept");
-  await guest.waitForSelector("[data-sq=e2] .w");
+  await guest.waitForSelector("[data-sq=e2]:has(.w[data-kind=p])");
   await play(host, "f2", "f3");
   await play(guest, "e7", "e5");
   await guest.reload();
@@ -265,7 +265,7 @@ try {
   await host.click("[data-promote=n]");
   assert.match(await host.innerText(".history"), /=N/);
   await act(host, "takeback");
-  assert(await host.isVisible("[data-sq=b7] .w"));
+  assert(await host.isVisible("[data-sq=b7]:has(.w[data-kind=p])"));
   const file = host.waitForEvent("download");
   await act(host, "pgn");
   assert.match(readFileSync(await (await file).path(), "utf8"), /White "Mehmet"[\s\S]*Black "Sezen"/);
