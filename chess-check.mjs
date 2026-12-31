@@ -33,6 +33,24 @@ async function layout(){
  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  if(process.env.REQUIRE_VOLUME)await p.waitForSelector(".volume canvas");
 }
+async function projection(){
+  const data=await p.evaluate(()=>{
+    const canvas=document.querySelector(".volume canvas").getBoundingClientRect();
+    const buttons=[...document.querySelectorAll(".volume [data-sq]")];
+    const errors=buttons.map((el,i)=>{
+      const cell=el.getBoundingClientRect();
+      const x=canvas.x+canvas.width*(.5+(i%8-3.5)/8.8);
+      const y=canvas.y+canvas.height*(.5+((i>>3)-3.5)*.88/8.2);
+      return Math.hypot(x-cell.x-cell.width/2,y-cell.y-cell.height/2);
+    });
+    return {count:buttons.length,offset:Math.max(...errors),top:canvas.top,bottom:canvas.bottom,
+      opaque:buttons.filter(el=>getComputedStyle(el).backgroundColor!=="rgba(0, 0, 0, 0)").map(el=>el.dataset.sq)};
+  });
+  assert.equal(data.count,64);
+  assert(data.offset<1,JSON.stringify(data));
+  assert.deepEqual(data.opaque,[]);
+  return data;
+}
 try{
  for(const level of ["easy","medium","hard"]){
   await p.goto(base+"?game=chess&lang=tr");
@@ -64,6 +82,22 @@ try{
  await p.goto(base+"?lang=tr");
  await act("pick3");await act("local");
  await layout();
+ if(process.env.REQUIRE_VOLUME){
+   await p.setViewportSize({width:760,height:600});
+   const start=await projection();
+   assert(start.top>=0 && start.bottom<=600,JSON.stringify(start));
+   // The king's cross protrudes into the e2 button in the camera projection.
+   const king=await p.locator("[data-sq=e1]").boundingBox();
+   await p.mouse.click(king.x+king.width/2,king.y-king.height*.1);
+   assert.equal(await p.getAttribute(".selected","data-sq"),"e1");
+   await play("d2","d4");
+   assert.equal((await projection()).top,start.top);
+   await act("flip");await projection();
+   await act("flip");await act("takeback");
+   await p.setViewportSize({width:375,height:840});
+   await projection();
+   console.log("3D projection, mesh selection, dark squares and scroll stability OK");
+ }
  await play("e2","e4");await play("d7","d5");
  await play("e4","d5");
  assert.equal(await p.locator(".impact").count(),1);
