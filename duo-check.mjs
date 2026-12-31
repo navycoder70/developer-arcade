@@ -92,6 +92,8 @@ try {
   if (process.env.SHOTS)
     await host.screenshot({ path: process.env.TEMP + "/duo-entry.png" });
   if (process.env.ALT) await host.check("#backup");
+  await host.fill("#nickname", "Çağrı");
+  await guest.fill("#nickname", "İpek");
   await act(host, "host");
   const code = await host.textContent("code");
   await guest.fill("#key", code);
@@ -100,6 +102,7 @@ try {
     host.waitForSelector(".online"),
     guest.waitForSelector(".online"),
   ]);
+  for (const p of [host,guest]) assert.match(await p.innerText(".players"), /Çağrı[\s\S]*İpek/);
   console.log("Remote pairing OK");
   assert(await guest.isDisabled('[data-cell="0"]'));
   await cell(host, 0);
@@ -174,6 +177,7 @@ try {
   await host.reload();
   await host.waitForSelector(".online");
   assert.equal(await hidden(host), 14);
+  assert.match(await host.innerText(".players"), /Çağrı[\s\S]*İpek/);
   console.log("Twins: both boards hidden, mismatch, match, reload OK");
   await host.goto(base + "?game=chess");
   if (process.env.ALT) await host.check("#backup");
@@ -242,7 +246,10 @@ try {
     document.querySelector(".connection")?.textContent.includes("ayrıldı"),
   );
   await host.goto(base + "?game=chess&lang=tr");
+  await host.fill("#nickname", "Mehmet");
+  await host.fill("#second", "Sezen");
   await act(host, "local");
+  assert.match(await host.innerText(".players"), /Mehmet[\s\S]*Sezen/);
   for (const mv of [
     "a2a4",
     "h7h5",
@@ -261,6 +268,7 @@ try {
   assert(await host.isVisible("[data-sq=b7] .w"));
   const file = host.waitForEvent("download");
   await act(host, "pgn");
+  assert.match(readFileSync(await (await file).path(), "utf8"), /White "Mehmet"[\s\S]*Black "Sezen"/);
   assert.equal((await file).suggestedFilename(), "duet-1.pgn");
   console.log("Leave notification, offline chess, promotion and PGN OK");
 } finally {
